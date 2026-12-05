@@ -1,0 +1,324 @@
+{% load static %}
+<!DOCTYPE html>
+<html>
+<head>
+    <title>Umple Galeata!</title>
+
+    <link rel="icon" type="image/png" href="{% static 'game/images/Bucket_Stage7.png' %}">
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            margin: 0;
+            height: 100vh;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
+        }
+
+        header {
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            padding: 20px;
+            background-color: rgba(51, 51, 51, 0.8);
+            color: white;
+            position: relative;
+            z-index: 10;
+        }
+
+        .reset-btn {
+            position: absolute;
+            left: 20px;
+            padding: 10px 20px;
+            background-color: #f44336;
+            color: white;
+            border: none;
+            border-radius: 5px;
+            cursor: pointer;
+            font-weight: bold;
+            transition: background-color 0.2s;
+        }
+        .reset-btn:hover { background-color: #d32f2f; }
+
+        .score-container {
+            position: absolute;
+            right: 20px;
+            font-size: 24px;
+            font-weight: bold;
+            color: #ffd700;
+        }
+
+        main {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            align-items: center;
+            position: relative;
+        }
+
+        .stats {
+            font-size: 20px;
+            margin-bottom: 20px;
+            color: white;
+            background-color: rgba(0, 0, 0, 0.5);
+            padding: 10px 20px;
+            border-radius: 10px;
+            text-align: center;
+            line-height: 1.6;
+            z-index: 2;
+        }
+
+        #dog-container {
+            position: absolute;
+            left: 5%;
+            bottom: 20%;
+            width: 250px;
+            z-index: 5;
+            animation: sway 3s infinite ease-in-out;
+        }
+
+        #dog-img {
+            width: 100%;
+            cursor: pointer;
+            transition: transform 1s ease-in-out;
+        }
+
+        #dog-container:hover #dog-img {
+            transform: rotate(360deg);
+        }
+
+        @keyframes sway {
+            0% { transform: rotate(0deg); }
+            25% { transform: rotate(-8deg); }
+            75% { transform: rotate(8deg); }
+            100% { transform: rotate(0deg); }
+        }
+
+        #bucket-img {
+            width: 200px;
+            cursor: pointer;
+            transition: transform 0.1s;
+            z-index: 6;
+        }
+
+        #bucket-img:active {
+            transform: scale(0.95);
+        }
+
+        .upgrades-section {
+            background-color: rgba(255, 255, 255, 0.9);
+            padding: 20px;
+            border-top: 2px solid #ddd;
+            max-height: 35vh;
+            overflow-y: auto;
+            z-index: 10;
+        }
+        .upgrades-grid {
+            display: flex;
+            gap: 15px;
+            justify-content: center;
+            flex-wrap: wrap;
+        }
+        .upgrade-btn {
+            padding: 15px;
+            font-size: 16px;
+            cursor: pointer;
+            background-color: #2196F3;
+            color: white;
+            border: none;
+            border-radius: 8px;
+            min-width: 180px;
+            transition: background-color 0.2s, transform 0.1s;
+        }
+        .upgrade-btn:hover { background-color: #1976D2; }
+        .upgrade-btn:active { transform: scale(0.95); }
+
+        #notification {
+            position: fixed;
+            top: 50px;
+            left: 50%;
+            transform: translateX(-50%);
+            background-color: #4CAF50;
+            color: white;
+            padding: 15px 30px;
+            border-radius: 8px;
+            font-size: 20px;
+            font-weight: bold;
+            box-shadow: 0 4px 10px rgba(0,0,0,0.3);
+            opacity: 0; /* Ascunsă inițial */
+            visibility: hidden;
+            transition: opacity 0.5s, top 0.5s, visibility 0.5s;
+            z-index: 999;
+            pointer-events: none;
+        }
+
+        #notification.show {
+            opacity: 1;
+            visibility: visible;
+            top: 80px;
+        }
+    </style>
+</head>
+<body style="background-image: url('{% static 'game/images/fundal.png' %}'); background-size: cover; background-position: center; background-attachment: fixed;">
+
+    <div id="notification"></div>
+
+    <audio id="bg-music" loop>
+        <source src="{% static 'game/audio/vfx1q01.m4a' %}" type="audio/mp4">
+    </audio>
+
+    <audio id="click-sound">
+        <source src="{% static 'game/audio/4r0b107.wav' %}" type="audio/wav">
+    </audio>
+
+    <header>
+        <h1>Umple Galeata!</h1>
+
+        <button class="reset-btn" onclick="resetGame()">Resetează Jocul</button>
+
+        <div class="score-container">
+            Scor: <span id="score-display">{{ player.score }}</span>
+        </div>
+    </header>
+
+    <main>
+        <div id="dog-container">
+            <img id="dog-img" src="{% static 'game/images/caine_propeller.png' %}" alt="Mascota">
+        </div>
+
+        <div class="stats">
+            Putere per click: <span id="power-display">{{ player.click_power }}</span> <br>
+            Puncte pe secundă: <span id="passive-display">{{ player.passive_power }}</span>
+        </div>
+
+        <img id="bucket-img"
+             src="{% static 'game/images/Bucket_Stage' %}{{ current_stage }}.png"
+             onclick="doClick()"
+             alt="Galeata">
+    </main>
+
+    <section class="upgrades-section">
+        <h2 style="text-align: center; color: #333; margin-top: 0;">Magazin Upgrade-uri</h2>
+        <div class="upgrades-grid">
+            {% for upgrade in upgrades %}
+                <button id="upgrade-btn-{{ upgrade.id }}" class="upgrade-btn"
+                        onclick="buyUpgrade('{{ upgrade.id }}', '{{ upgrade.get_current_cost }}', '{{ upgrade.name }}')">
+                    {{ upgrade.name }} <br>
+                    Cost: {{ upgrade.get_current_cost }} <br>
+                    <strong>LV: {{ upgrade.level }}</strong>
+                </button>
+            {% endfor %}
+        </div>
+    </section>
+
+    <script>
+        let tickInterval;
+        let musicStarted = false;
+
+        function showNotification(message) {
+            let notif = document.getElementById('notification');
+            notif.textContent = message;
+            notif.classList.add('show');
+
+            setTimeout(() => {
+                notif.classList.remove('show');
+            }, 3000);
+        }
+
+        function doClick() {
+            if (!musicStarted) {
+                let music = document.getElementById('bg-music');
+                music.volume = 0.6;
+                music.play();
+                musicStarted = true;
+            }
+
+            let clickSound = document.getElementById('click-sound');
+            clickSound.currentTime = 0;
+            clickSound.volume = 0.005;
+            clickSound.play();
+
+            fetch('/api/click/', {
+                method: 'POST',
+                headers: { 'X-CSRFToken': '{{ csrf_token }}' }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    document.getElementById('score-display').textContent = data.new_score;
+
+                    let bucketImg = document.getElementById('bucket-img');
+                    bucketImg.src = `/static/game/images/Bucket_Stage${data.new_stage}.png`;
+
+                    if (data.bucket_reset) {
+                        showNotification(`🎉 Bonus! Ai primit ${data.bucket_reward} puncte!`);
+                    }
+                }
+            });
+        }
+
+        function buyUpgrade(upgradeId, cost, upgradeName) {
+            cost = parseInt(cost);
+            let currentScore = parseInt(document.getElementById('score-display').textContent);
+
+            if (currentScore < cost) {
+                showNotification("Nu ai destule puncte pentru asta!");
+                return;
+            }
+
+            fetch(`/api/buy/${upgradeId}/`, {
+                method: 'POST',
+                headers: { 'X-CSRFToken': '{{ csrf_token }}' }
+            })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    document.getElementById('score-display').textContent = data.new_score;
+                    document.getElementById('power-display').textContent = data.new_power;
+                    document.getElementById('passive-display').textContent = data.new_passive;
+
+                    let btn = document.getElementById(`upgrade-btn-${upgradeId}`);
+                    btn.innerHTML = `${upgradeName} <br> Cost: ${data.new_cost} <br> <strong>LV: ${data.new_level}</strong>`;
+                } else {
+                    showNotification(data.message);
+                }
+            })
+            .catch(error => console.error('Eroare la cumpărare:', error));
+        }
+
+        tickInterval = setInterval(function() {
+            fetch('/api/tick/', { method: 'GET' })
+            .then(response => response.json())
+            .then(data => {
+                if (data.status === 'success') {
+                    let scoreDisplay = document.getElementById('score-display');
+                    if (parseInt(scoreDisplay.textContent) !== data.new_score) {
+                        scoreDisplay.textContent = data.new_score;
+                    }
+                }
+            })
+            .catch(error => console.log('Eroare la tick:', error));
+        }, 500);
+
+        function resetGame() {
+            if (confirm("Ești sigur că vrei să o iei de la zero? Tot progresul va fi șters!")) {
+                clearInterval(tickInterval);
+
+                fetch('/api/reset/', {
+                    method: 'POST',
+                    headers: { 'X-CSRFToken': '{{ csrf_token }}' }
+                })
+                .then(response => response.json())
+                .then(data => {
+                    if (data.status === 'success') {
+                        window.location.reload();
+                    }
+                })
+                .catch(error => console.error('Eroare la resetare:', error));
+            }
+        }
+    </script>
+</body>
+</html>
